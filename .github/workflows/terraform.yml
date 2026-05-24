@@ -1,0 +1,200 @@
+name: Terraform CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "terraform/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "terraform/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  TF_VERSION: "1.7.5"
+  TF_WORKING_DIR: terraform/environments/prod
+  OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: "True"
+
+jobs:
+  validar:
+    name: Validar e Verificar
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Verificar Formatação Terraform
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform fmt -check -recursive ../../..
+
+      - name: Terraform Init (somente validação — sem backend)
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          terraform init -backend=false \
+            -var="tenancy_ocid=ocid1.tenancy.oc1..dummy" \
+            -var="user_ocid=ocid1.user.oc1..dummy" \
+            -var="fingerprint=aa:bb:cc:dd" \
+            -var="alert_email=teste@exemplo.com" \
+            -var="initial_db_password=Dummy1234!" \
+            -var="smtp_username=usuario" \
+            -var="smtp_password=senha" \
+            -var="application_api_key=chave"
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform validate
+
+      - name: Varredura de Segurança tfsec
+        uses: aquasecurity/tfsec-action@v1.0.3
+        with:
+          working_directory: terraform
+          format: sarif
+          soft_fail: true
+
+      - name: Varredura IaC Checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+          soft_fail: true
+          output_format: cli,sarif
+          output_file_path: "console,results.sarif"
+
+  planejar:
+    name: Terraform Plan
+    runs-on: ubuntu-latest
+    needs: validar
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configurar credenciais OCI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config << EOF
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=${{ secrets.OCI_TENANCY_OCID }}
+          region=${{ secrets.OCI_REGION }}
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          AWS_ACCESS_KEY_ID:     ${{ secrets.OCI_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OCI_SECRET_ACCESS_KEY }}
+        run: terraform init
+
+      - name: Terraform Plan
+        id: plan
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          TF_VAR_tenancy_ocid:        ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_user_ocid:           ${{ secrets.OCI_USER_OCID }}
+          TF_VAR_fingerprint:         ${{ secrets.OCI_FINGERPRINT }}
+          TF_VAR_private_key_path:    ~/.oci/oci_api_key.pem
+          TF_VAR_region:              ${{ secrets.OCI_REGION }}
+          TF_VAR_alert_email:         ${{ secrets.ALERT_EMAIL }}
+          TF_VAR_initial_db_password: ${{ secrets.INITIAL_DB_PASSWORD }}
+          TF_VAR_smtp_username:       ${{ secrets.SMTP_USERNAME }}
+          TF_VAR_smtp_password:       ${{ secrets.SMTP_PASSWORD }}
+          TF_VAR_application_api_key: ${{ secrets.APPLICATION_API_KEY }}
+        run: |
+          terraform plan -no-color -out=tfplan 2>&1 | tee plan-output.txt
+          echo "exitcode=$?" >> $GITHUB_OUTPUT
+
+      - name: Publicar Plan no PR
+        uses: actions/github-script@v7
+        if: always()
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('${{ env.TF_WORKING_DIR }}/plan-output.txt', 'utf8');
+            const maxLength = 65000;
+            const truncated = plan.length > maxLength
+              ? plan.substring(0, maxLength) + '\n\n... [truncado]'
+              : plan;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## Terraform Plan\n\`\`\`\n${truncated}\n\`\`\``
+            });
+
+      - name: Salvar Plan como Artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ env.TF_WORKING_DIR }}/tfplan
+
+  aplicar:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    needs: validar
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Configurar credenciais OCI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config << EOF
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=${{ secrets.OCI_TENANCY_OCID }}
+          region=${{ secrets.OCI_REGION }}
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          AWS_ACCESS_KEY_ID:     ${{ secrets.OCI_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.OCI_SECRET_ACCESS_KEY }}
+        run: terraform init
+
+      - name: Terraform Apply
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        env:
+          TF_VAR_tenancy_ocid:        ${{ secrets.OCI_TENANCY_OCID }}
+          TF_VAR_user_ocid:           ${{ secrets.OCI_USER_OCID }}
+          TF_VAR_fingerprint:         ${{ secrets.OCI_FINGERPRINT }}
+          TF_VAR_private_key_path:    ~/.oci/oci_api_key.pem
+          TF_VAR_region:              ${{ secrets.OCI_REGION }}
+          TF_VAR_alert_email:         ${{ secrets.ALERT_EMAIL }}
+          TF_VAR_initial_db_password: ${{ secrets.INITIAL_DB_PASSWORD }}
+          TF_VAR_smtp_username:       ${{ secrets.SMTP_USERNAME }}
+          TF_VAR_smtp_password:       ${{ secrets.SMTP_PASSWORD }}
+          TF_VAR_application_api_key: ${{ secrets.APPLICATION_API_KEY }}
+        run: terraform apply -auto-approve

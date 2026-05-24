@@ -1,0 +1,30 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfplan
+.terraform.lock.hcl
+terraform.tfvars
+*.auto.tfvars
+
+# Credenciais OCI
+~/.oci/
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+*.egg
+
+# Relatórios gerados — não versionar
+compliance-report.json
+api-key-audit.json
+
+# Sistema operacional
+.DS_Store
+Thumbs.db

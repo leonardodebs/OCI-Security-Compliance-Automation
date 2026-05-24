@@ -1,0 +1,138 @@
+name: Relatório Semanal de Conformidade
+
+on:
+  schedule:
+    # Toda segunda-feira às 08:00 UTC (05:00 BRT)
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+    inputs:
+      notify_on_high:
+        description: "Enviar notificação ONS mesmo para findings ALTO (não só CRÍTICO)"
+        required: false
+        default: "false"
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  relatorio-conformidade:
+    name: Executar Verificações de Conformidade
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar OCI SDK
+        run: pip install oci
+
+      - name: Configurar credenciais OCI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config << EOF
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=${{ secrets.OCI_TENANCY_OCID }}
+          region=${{ secrets.OCI_REGION }}
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+
+      - name: Executar Relatório de Conformidade
+        env:
+          OCI_TENANCY_OCID:          ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_REGION:                ${{ secrets.OCI_REGION }}
+          OCI_NOTIFICATION_TOPIC_ID: ${{ secrets.OCI_NOTIFICATION_TOPIC_ID }}
+          REPORT_OUTPUT:             compliance-report.json
+          API_KEY_MAX_AGE_DAYS:      "90"
+        run: python scripts/compliance-report.py
+        # Código de saída 1 = findings CRÍTICOS — não falha o CI, apenas salva o relatório
+        continue-on-error: true
+
+      - name: Executar Auditoria de Chaves de API
+        env:
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          REPORT_OUTPUT:    api-key-audit.json
+        run: python scripts/audit-api-keys.py --json-output api-key-audit.json
+        continue-on-error: true
+
+      - name: Salvar Relatório de Conformidade como Artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-conformidade-${{ github.run_id }}
+          path: |
+            compliance-report.json
+            api-key-audit.json
+          retention-days: 90
+
+      - name: Verificar Findings Críticos
+        id: verificar_criticos
+        run: |
+          if [ -f compliance-report.json ]; then
+            CRITICO=$(python -c "
+          import json, sys
+          report = json.load(open('compliance-report.json'))
+          counts = report.get('summary', {}).get('by_severity', {})
+          print(counts.get('CRITICAL', 0))
+          ")
+            echo "critical_count=$CRITICO" >> $GITHUB_OUTPUT
+            echo "Findings críticos: $CRITICO"
+          fi
+
+      - name: Falhar Job se Houver Findings Críticos
+        if: steps.verificar_criticos.outputs.critical_count != '0'
+        run: |
+          echo "::error::Verificação de conformidade encontrou ${{ steps.verificar_criticos.outputs.critical_count }} finding(s) CRÍTICO(s). Revise o artefato e remedeie imediatamente."
+          exit 1
+
+  auditoria-rotacao-chaves:
+    name: Imposição de Rotação de Chaves de API
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install oci
+
+      - name: Configurar credenciais OCI
+        run: |
+          mkdir -p ~/.oci
+          echo "${{ secrets.OCI_PRIVATE_KEY }}" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config << EOF
+          [DEFAULT]
+          user=${{ secrets.OCI_USER_OCID }}
+          fingerprint=${{ secrets.OCI_FINGERPRINT }}
+          tenancy=${{ secrets.OCI_TENANCY_OCID }}
+          region=${{ secrets.OCI_REGION }}
+          key_file=~/.oci/oci_api_key.pem
+          EOF
+
+      - name: Auditar Chaves de API
+        env:
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+        run: |
+          python scripts/audit-api-keys.py \
+            --max-age 90 \
+            --json-output api-key-audit.json
+        continue-on-error: true
+
+      - name: Salvar Auditoria de Chaves de API como Artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-chaves-api-${{ github.run_id }}
+          path: api-key-audit.json
+          retention-days: 90

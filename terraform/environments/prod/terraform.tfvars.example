@@ -1,0 +1,24 @@
+# Copie este arquivo para terraform.tfvars e preencha os valores.
+# NUNCA faça commit do terraform.tfvars — ele contém segredos.
+
+tenancy_ocid     = "ocid1.tenancy.oc1..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+user_ocid        = "ocid1.user.oc1..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+fingerprint      = "xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx:xx"
+private_key_path = "~/.oci/oci_api_key.pem"
+region           = "us-ashburn-1"
+
+prefix      = "oci-sec"
+alert_email = "time-seguranca@empresa.com.br"
+
+vcn_cidr               = "10.0.0.0/16"
+reject_spike_threshold = 1000
+
+# Restrinja o acesso ao bastion aos IPs de egresso do escritório/VPN corporativo
+bastion_allowed_cidrs = ["203.0.113.0/24"]
+
+# Sensível — use variáveis de ambiente em vez de colocar aqui:
+# export TF_VAR_initial_db_password="..."
+initial_db_password = ""
+smtp_username       = ""
+smtp_password       = ""
+application_api_key = ""
