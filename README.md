@@ -15,70 +15,9 @@
 
 ## Arquitetura
 
-```mermaid
-flowchart TD
-    subgraph Internet["Internet / Ameaças Externas"]
-        ATK([Atacante])
-    end
+![Arquitetura de Defesa em Profundidade — OCI Security Hardening](docs/banner.png)
 
-    subgraph OCI["Oracle Cloud Infrastructure"]
-        subgraph IAM_LAYER["Camada 1 — Identidade e Acesso (IAM)"]
-            AUTH["Política de Autenticação\n(MFA obrigatório para admins)"]
-            GROUPS["Grupos com Menor Privilégio\n(6 grupos × políticas por compartimento)"]
-            PASSWD["Política de Senha\n(14 chars, complexidade, rotação 90 dias)"]
-            BKGLS["Grupo Break-Glass\n(auditado, alerta a cada uso)"]
-        end
-
-        subgraph ZONE_LAYER["Camada 2 — Conformidade (Security Zones)"]
-            SZ_PROD["Security Zone — Produção\n(nega buckets públicos,\nnega volumes não criptografados,\nnega instâncias sem NSG)"]
-            SZ_DB["Security Zone — Banco de Dados\n(nega endpoints públicos,\nimpõe criptografia CMK)"]
-        end
-
-        subgraph NETWORK_LAYER["Camada 3 — Segmentação de Rede (VCN)"]
-            SL["Security Lists\n(negar todo ingresso por padrão)"]
-            NSG_LB["NSG: Load Balancer\n(somente 443/80)"]
-            NSG_COMP["NSG: Compute\n(8080 via LB, 22 via Bastion)"]
-            NSG_DB["NSG: Banco de Dados\n(1521 somente via Compute)"]
-            BASTION["OCI Managed Bastion\n(SSH sem IP público)"]
-        end
-
-        subgraph DETECT_LAYER["Camada 4 — Detecção de Ameaças (Cloud Guard)"]
-            ACT_DET["Detector de Atividade\n(chamadas de API suspeitas)"]
-            CFG_DET["Detector de Configuração\n(buckets públicos, portas 22/3389 abertas)"]
-            RESP["Receita de Resposta\n(auto: tornar bucket privado)"]
-        end
-
-        subgraph SECRETS_LAYER["Camada 5 — Gerenciamento de Segredos (Vault)"]
-            MEK["Chaves de Criptografia Mestras\n(AES-256, modo SOFTWARE — gratuito)"]
-            SECS["Segredos: senha do BD,\nSMTP, chaves de API"]
-            ROT["rotate-secrets.py\n(rotação a cada 90 dias)"]
-        end
-
-        subgraph AUDIT_LAYER["Camada 6 — Auditoria e Alertas"]
-            AUDIT["OCI Audit\n(todas as chamadas de API, 365 dias)"]
-            LOGS["OCI Logging\n(flow logs VCN + Cloud Guard)"]
-            ONS["OCI Notifications\n(alertas por e-mail — gratuito)"]
-            MON["OCI Monitoring\n(alarme de pico de REJECT)"]
-        end
-    end
-
-    subgraph CICD["CI/CD — GitHub Actions"]
-        TF_CI["terraform.yml\n(validar → planejar → aplicar)"]
-        COMP_CI["weekly-compliance.yml\n(verificações CIS Benchmark semanais)"]
-    end
-
-    ATK -->|"bloqueado pela SL\n(nega todo ingresso)"| NETWORK_LAYER
-    ATK -->|"detectado pelo Cloud Guard"| DETECT_LAYER
-    IAM_LAYER --> ZONE_LAYER
-    ZONE_LAYER --> NETWORK_LAYER
-    NETWORK_LAYER --> DETECT_LAYER
-    DETECT_LAYER --> SECRETS_LAYER
-    DETECT_LAYER -->|"remediação automática"| RESP
-    RESP -->|"torna bucket privado"| DETECT_LAYER
-    SECRETS_LAYER --> AUDIT_LAYER
-    AUDIT_LAYER -->|"alertas"| ONS
-    CICD -->|"implanta e audita"| OCI
-```
+> Seis camadas independentes de proteção: IAM + Security Zones + VCN + Cloud Guard + Vault + Auditoria — 100% Always Free.
 
 ---
 
