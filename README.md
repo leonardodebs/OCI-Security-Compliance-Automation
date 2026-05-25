@@ -6,7 +6,7 @@
 [![OCI Provider](https://img.shields.io/badge/OCI_Provider-%3E%3D5.0-F80000?logo=oracle)](https://registry.terraform.io/providers/oracle/oci/latest)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python)](https://python.org)
 [![Licença: MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-green.svg)](LICENSE)
-[![Conformidade Semanal](https://github.com/your-org/oci-security-hardening/actions/workflows/weekly-compliance.yml/badge.svg)](https://github.com/your-org/oci-security-hardening/actions/workflows/weekly-compliance.yml)
+[![Conformidade Semanal](https://github.com/leonardodebs/OCI-Security-Compliance-Automation/actions/workflows/weekly-compliance.yml/badge.svg)](https://github.com/leonardodebs/OCI-Security-Compliance-Automation/actions/workflows/weekly-compliance.yml)
 [![Custo](https://img.shields.io/badge/Custo_Mensal-US%240%2C00-brightgreen)](https://www.oracle.com/cloud/free/)
 
 ---
@@ -294,7 +294,7 @@ oci setup config
 ### 2. Clonar e configurar
 
 ```bash
-git clone https://github.com/your-org/oci-security-hardening.git
+git clone https://github.com/leonardodebs/OCI-Security-Compliance-Automation.git
 cd oci-security-hardening/terraform/environments/prod
 cp terraform.tfvars.example terraform.tfvars
 # Edite terraform.tfvars — preencha tenancy_ocid, user_ocid, fingerprint, alert_email
