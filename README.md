@@ -11,8 +11,6 @@
 
 ---
 
-## Arquitetura
-
 ![Arquitetura de Defesa em Profundidade — OCI Security Hardening](docs/banner.png)
 
 > Seis camadas independentes de proteção: IAM + Security Zones + VCN + Cloud Guard + Vault + Auditoria — 100% Always Free.
