@@ -22,6 +22,8 @@
 
 O projeto implementa **defesa em profundidade** na Oracle Cloud Infrastructure usando exclusivamente recursos do tier Always Free. A segurança é tratada como código: toda configuração é declarativa (Terraform), versionada (Git) e auditada (CI/CD).
 
+![Diagrama de Arquitetura da Segurança OCI](arquitetura.png)
+
 ```
 Atacante
    │
