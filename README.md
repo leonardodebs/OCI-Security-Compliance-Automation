@@ -1,5 +1,7 @@
 # OCI Security Hardening
 
+![Banner de Defesa em Profundidade na OCI](docs/banner.png)
+
 > Automação de segurança e conformidade com defesa em profundidade na Oracle Cloud Infrastructure — 100% no nível Always Free.
 
 [![Terraform](https://img.shields.io/badge/Terraform-%3E%3D1.5-623CE4?logo=terraform)](https://www.terraform.io)
